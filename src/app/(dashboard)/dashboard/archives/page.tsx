@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { SAFE_SIGNATORY_SELECT } from "@/lib/signatorySelect";
 import { ArchivesClient } from "./ArchivesClient";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +37,7 @@ export default async function ArchivesPage() {
     prisma.signatory.findMany({
       where: { deletedAt: null, active: true },
       orderBy: { name: "asc" },
+      select: SAFE_SIGNATORY_SELECT,
     }),
   ]);
   return (

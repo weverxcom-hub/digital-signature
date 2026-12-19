@@ -11,7 +11,7 @@
  * only. Never set it on the production project.
  */
 export const PROXY_SIGNING_DISABLED_MESSAGE =
-  "Tanda tangan atas nama pejabat dimatikan. Pejabat akan menandatangani sendiri (PIN + OTP) setelah fitur itu selesai.";
+  "Tanda tangan atas nama pejabat dimatikan. Pejabat menandatangani sendiri dari akun pejabatnya (PIN + kode Telegram).";
 
 export function proxySigningEnabled(
   env: Record<string, string | undefined> = process.env

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { SAFE_SIGNATORY_SELECT } from "@/lib/signatorySelect";
 import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions, isAdmin } from "@/lib/auth";
@@ -21,10 +22,14 @@ export async function GET(_req: Request, props: { params: Promise<{ id: string }
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Officials (SIGNER) only reach their own queue via /api/pejabat/*.
+  if (!isAdmin(session.user.role)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   const archive = await prisma.archive.findUnique({
     where: { id: params.id },
     include: {
-      signatures: { include: { signatory: true }, orderBy: { signedAt: "desc" } },
+      signatures: { include: { signatory: { select: SAFE_SIGNATORY_SELECT } }, orderBy: { signedAt: "desc" } },
       createdBy: { select: { id: true, name: true, email: true } },
     },
   });

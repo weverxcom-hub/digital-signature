@@ -5,26 +5,27 @@ import { z } from "zod";
 import { authOptions, isAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
-import { computeSignatureHmac, generateSignatureToken } from "@/lib/signature";
-import { deriveArchiveStatus } from "@/lib/archiveSignature";
 import { rateLimitByUser } from "@/lib/rateLimit";
 import {
   PROXY_SIGNING_DISABLED_MESSAGE,
   proxySigningEnabled,
 } from "@/lib/signingPolicy";
+import { createSignatureInTx, SignError } from "@/lib/signArchive";
 
 const signSchema = z.object({
   signatoryId: z.string().min(1),
 });
 
+/**
+ * Legacy admin "sign on behalf of" route. Off unless TTE_IZINKAN_ATAS_NAMA=1
+ * (local testing only). Officials sign through /api/pejabat/archives/[id]/sign/*.
+ */
 export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const session = await getServerSession(authOptions);
   if (!session?.user || !isAdmin(session.user.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  // An admin pressing "Sign" for an official is not that official's
-  // signature. Refuse it unless explicitly re-enabled for local testing.
   if (!proxySigningEnabled()) {
     return NextResponse.json(
       { error: PROXY_SIGNING_DISABLED_MESSAGE },
@@ -33,8 +34,8 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
   }
   const rl = await rateLimitByUser(req, "archiveSign", session.user.id);
   if (rl) return rl;
-  const body = await req.json().catch(() => null);
-  const parsed = signSchema.safeParse(body);
+
+  const parsed = signSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
       { error: "Invalid input", details: parsed.error.flatten() },
@@ -42,112 +43,36 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
     );
   }
 
-  let result;
+  let created;
   try {
-    result = await prisma.$transaction(
+    created = await prisma.$transaction(
       async (tx) => {
-        const archive = await tx.archive.findUnique({
-          where: { id: params.id },
-          include: {
-            signatures: true,
-            requiredSignatories: { select: { signatoryId: true } },
-          },
-        });
-        if (!archive) {
-          throw new Response(JSON.stringify({ error: "Archive not found" }), {
-            status: 404,
-          });
-        }
-        const hasActiveDuplicate = archive.signatures.some(
-          (s) => s.signatoryId === parsed.data.signatoryId && !s.revokedAt
-        );
-        if (hasActiveDuplicate) {
-          throw new Response(
-            JSON.stringify({
-              error:
-                "This signatory already has an active signature on this archive. Revoke it before re-signing.",
-            }),
-            { status: 409 }
-          );
-        }
         const signatory = await tx.signatory.findUnique({
           where: { id: parsed.data.signatoryId },
         });
         if (!signatory || signatory.deletedAt || !signatory.active) {
-          throw new Response(
-            JSON.stringify({ error: "Signatory not found or inactive" }),
-            { status: 400 }
-          );
+          throw new SignError("Signatory not found or inactive", 400);
         }
-
-        const token = generateSignatureToken();
-        const signedAt = new Date();
-        const hmac = computeSignatureHmac(
-          {
-            archiveId: archive.id,
-            number: archive.number,
-            subject: archive.subject,
-            issuedAt: archive.issuedAt,
-            signatoryId: signatory.id,
-            signatoryName: signatory.name,
-            signatoryPosition: signatory.position,
-            signedAt,
-          },
-          token
-        );
-
-        const created = await tx.archiveSignature.create({
-          data: {
-            archiveId: archive.id,
-            signatoryId: signatory.id,
-            signatoryName: signatory.name,
-            signatoryPosition: signatory.position,
-            signatoryUnit: signatory.unit,
-            token,
-            hmac,
-            signedById: session.user.id,
-            signedAt,
-          },
+        return createSignatureInTx(tx, {
+          archiveId: params.id,
+          signatory,
+          signedById: session.user.id,
+          method: null,
+          documentSha256: null,
         });
-
-        const signatures = await tx.archiveSignature.findMany({
-          where: { archiveId: archive.id },
-        });
-        const requiredIds = archive.requiredSignatories.map((r) => r.signatoryId);
-        await tx.archive.update({
-          where: { id: archive.id },
-          data: { status: deriveArchiveStatus(signatures, requiredIds) },
-        });
-
-        return {
-          signature: created,
-          audit: {
-            entityId: archive.id,
-            metadata: {
-              signatoryId: signatory.id,
-              signatoryName: signatory.name,
-              token,
-            },
-          },
-        };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
     );
   } catch (err) {
-    if (err instanceof Response) return err;
-    const errorCode =
-      typeof err === "object" && err !== null && "code" in err
-        ? (err as { code?: string }).code
-        : undefined;
+    if (err instanceof SignError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     if (
       err instanceof Prisma.PrismaClientKnownRequestError &&
-      (errorCode === "P2002" || errorCode === "P2034")
+      (err.code === "P2002" || err.code === "P2034")
     ) {
       return NextResponse.json(
-        {
-          error:
-            "This signatory already has an active signature on this archive. Revoke it before re-signing.",
-        },
+        { error: "This signatory already has an active signature on this archive." },
         { status: 409 }
       );
     }
@@ -157,10 +82,9 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
   await logAudit({
     action: "SIGN",
     entityType: "Archive",
-    entityId: result.audit.entityId,
+    entityId: params.id,
     userId: session.user.id,
-    metadata: result.audit.metadata,
+    metadata: { signatoryId: created.signatoryId, token: created.token, method: "PROXY_TEST" },
   });
-
-  return NextResponse.json(result.signature, { status: 201 });
+  return NextResponse.json(created, { status: 201 });
 }
