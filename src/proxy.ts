@@ -10,7 +10,7 @@ const authMiddleware = withAuth({
   pages: { signIn: "/login" },
 });
 
-export default async function middleware(req: NextRequest) {
+export default async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   // Rate-limit credentials login attempts. NextAuth posts to

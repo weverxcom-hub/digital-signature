@@ -13,7 +13,8 @@ const revokeSchema = z.object({
   signatureId: z.string().optional(),
 });
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const session = await getServerSession(authOptions);
   if (!session?.user || !isSuperAdmin(session.user.role)) {
     return NextResponse.json(

@@ -4,7 +4,8 @@ import { verifySignatureHmac } from "@/lib/signature";
 import { getOrCreateOrganizationProfile, getLogoSrc } from "@/lib/profile";
 import { rateLimitByIp } from "@/lib/rateLimit";
 
-export async function GET(req: Request, { params }: { params: { token: string } }) {
+export async function GET(req: Request, props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const rl = await rateLimitByIp(req, "verifyApi");
   if (rl) return rl;
 

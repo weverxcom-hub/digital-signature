@@ -3,22 +3,13 @@ import { withSentryConfig } from "@sentry/nextjs";
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Ensure the bundled stamp fonts ship with the serverless functions
-  // that render PNG stamps (QR + signature visualization). Next.js
-  // tracing follows literal fs.readFileSync paths reasonably well, but
-  // we build the path with path.join(process.cwd(), …) so we list the
-  // assets explicitly to be safe across Vercel runtime versions.
-  //
-  // In Next.js 14 this key lives under `experimental`; moved to the top
-  // level in Next.js 15. Keep it nested until the dependency bump.
-  experimental: {
-    outputFileTracingIncludes: {
-      "/api/archives/[id]/stamp": ["./public/fonts/**"],
-      "/api/archives/[id]/qr": ["./public/fonts/**"],
-      "/api/archives/[id]/embed-pdf": ["./public/fonts/**"],
-    },
-    // Required in Next.js 14 to enable src/instrumentation.ts. The flag
-    // is implicit / removed in Next.js 15.
-    instrumentationHook: true,
+  // that render PNG stamps (QR + signature visualization). We build the
+  // font path with path.join(process.cwd(), …), which tracing cannot
+  // follow, so the assets are listed explicitly.
+  outputFileTracingIncludes: {
+    "/api/archives/[id]/stamp": ["./public/fonts/**"],
+    "/api/archives/[id]/qr": ["./public/fonts/**"],
+    "/api/archives/[id]/embed-pdf": ["./public/fonts/**"],
   },
   images: {
     // The dashboard now serves the org logo as an uploaded file via
@@ -94,7 +85,6 @@ export default withSentryConfig(nextConfig, {
   // ship a deployment without symbolicated traces than block the
   // release on a Sentry config glitch.
   errorHandler: (err) => {
-    // eslint-disable-next-line no-console
     console.warn("[sentry] source-map upload skipped:", err.message);
   },
   // Hide sentry-cli output unless debugging.

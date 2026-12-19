@@ -4,7 +4,9 @@
 > this repo. Update the "Latest update" section below + relevant subsections
 > any time you ship a meaningful change.
 
-**Latest update**: 2026-05-25 — PR #16 fixes a header-rule ordering bug so `/verify` now returns `X-Frame-Options: DENY` (was `SAMEORIGIN` due to a generic rule running last and overriding the specific rule). All 6 hardening PRs (#12 SVG, #13 Vitest, #14 Sentry, demo #1, #15 PROJECT_STATUS, #16 header order) merged to `main`. Production `sign.unigamalang.ac.id` live with everything green. See [Recent activity](#recent-activity).
+**Latest update**: 2026-12-19 — Stage 1 of the TTE rebuild (branch `feat/tahap-1-keamanan`): Next 14 → 16.5 + React 19 (async params codemod, `middleware.ts` → `proxy.ts`, ESLint 9 flat config, `outputFileTracingIncludes` moved top-level), `npm audit fix` + sharp 0.35 (prod advisories 36 → 9, critical 4 → 0; the rest are build-time only: Prisma 6 CLI and Sentry's bundler plugin), opentype.js namespace import (Turbopack rejected the default import), and **proxy signing turned off**: `POST /api/archives/[id]/sign` returns 403 unless `TTE_IZINKAN_ATAS_NAMA=1` (local testing only). The official's own PIN + OTP approval replaces it in stage 2. Checks: vitest 53/53, tsc, eslint, next build, `scripts/e2e-smoke.sh` (403 mode 11/11, test mode 18/18). Prisma stays on 6 on purpose.
+
+Previous update: 2026-05-25 — PR #16 fixes a header-rule ordering bug so `/verify` now returns `X-Frame-Options: DENY` (was `SAMEORIGIN` due to a generic rule running last and overriding the specific rule). All 6 hardening PRs (#12 SVG, #13 Vitest, #14 Sentry, demo #1, #15 PROJECT_STATUS, #16 header order) merged to `main`. Production `sign.unigamalang.ac.id` live with everything green. See [Recent activity](#recent-activity).
 
 ---
 
