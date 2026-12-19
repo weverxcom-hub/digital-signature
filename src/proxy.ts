@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { withAuth, type NextRequestWithAuth } from "next-auth/middleware";
+import { getToken } from "next-auth/jwt";
 import { rateLimitByIp } from "@/lib/rateLimit";
 
 // withAuth gives us a middleware that requires a valid NextAuth JWT.
@@ -22,6 +23,19 @@ export default async function proxy(req: NextRequest) {
   ) {
     const blocked = await rateLimitByIp(req, "authLogin");
     if (blocked) return blocked;
+  }
+
+  // Officials (SIGNER) only see their own area; admins keep the rest.
+  if (pathname.startsWith("/dashboard")) {
+    const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+    const isOfficial = token?.role === "SIGNER";
+    const inOfficialArea = pathname === "/dashboard/pejabat" || pathname.startsWith("/dashboard/pejabat/");
+    if (isOfficial && !inOfficialArea) {
+      return NextResponse.redirect(new URL("/dashboard/pejabat", req.url));
+    }
+    if (token && !isOfficial && inOfficialArea) {
+      return NextResponse.redirect(new URL("/dashboard", req.url));
+    }
   }
 
   // Dashboard pages require authentication.

@@ -21,12 +21,23 @@ model User {
   signaturesIssued  ArchiveSignature[] @relation("SignedBy")
   signaturesRevoked ArchiveSignature[] @relation("RevokedBy")
   auditLogs         AuditLog[]
+
+  // Stage 2: one-time activation link for official (SIGNER) accounts. The
+  // admin never learns the password; only a SHA-256 of the token is kept.
+  activationTokenHash String?                    @unique
+  activationExpiresAt DateTime?
+  activatedAt         DateTime?
+  signatory           Signatory?
+  otpChallenges       OtpChallenge[]
+  documentsUploaded   ArchiveDocument[]
+  declines            ArchiveRequiredSignatory[] @relation("DeclinedBy")
 }
 
 enum UserRole {
   SUPER_ADMIN
   ADMIN
   USER
+  SIGNER
 }
 
 enum ArchiveStatus {
@@ -34,11 +45,12 @@ enum ArchiveStatus {
   PENDING
   FULLY_SIGNED
   REVOKED
+  DECLINED
 }
 
 model OrganizationProfile {
-  id            String   @id @default("default")
-  name          String   @default("Organization Name")
+  id            String    @id @default("default")
+  name          String    @default("Organization Name")
   shortName     String?
   tagline       String?
   address       String?
@@ -47,25 +59,39 @@ model OrganizationProfile {
   logoBytes     Bytes?
   logoMimeType  String?
   logoUpdatedAt DateTime?
-  primaryColor  String   @default("#0f766e")
+  primaryColor  String    @default("#0f766e")
   verifyBaseUrl String?
-  setupComplete Boolean  @default(false)
-  updatedAt     DateTime @updatedAt
+  setupComplete Boolean   @default(false)
+  updatedAt     DateTime  @updatedAt
 }
 
 model Signatory {
-  id         String   @id @default(cuid())
-  name       String
-  position   String
-  unit       String?
-  nip        String?
-  active     Boolean  @default(true)
-  deletedAt  DateTime?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id        String    @id @default(cuid())
+  name      String
+  position  String
+  unit      String?
+  nip       String?
+  active    Boolean   @default(true)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
-  signatures        ArchiveSignature[]
-  requiredFor       ArchiveRequiredSignatory[]
+  signatures  ArchiveSignature[]
+  requiredFor ArchiveRequiredSignatory[]
+
+  // Stage 2: the official's own login, Telegram and PIN.
+  userId                String?        @unique
+  user                  User?          @relation(fields: [userId], references: [id])
+  telegramChatId        String?
+  telegramLinkedAt      DateTime?
+  telegramLinkCodeHash  String?        @unique
+  telegramLinkExpiresAt DateTime?
+  pinHash               String?
+  pinSalt               String?
+  pinSetAt              DateTime?
+  pinFailedCount        Int            @default(0)
+  pinLockedUntil        DateTime?
+  otpChallenges         OtpChallenge[]
 }
 
 model Archive {
@@ -89,6 +115,9 @@ model Archive {
   signatures          ArchiveSignature[]
   requiredSignatories ArchiveRequiredSignatory[]
 
+  document      ArchiveDocument?
+  otpChallenges OtpChallenge[]
+
   @@index([status])
 }
 
@@ -100,29 +129,39 @@ model ArchiveRequiredSignatory {
   signatory   Signatory @relation(fields: [signatoryId], references: [id])
   createdAt   DateTime  @default(now())
 
+  declinedAt    DateTime?
+  declineReason String?
+  declinedById  String?
+  declinedBy    User?     @relation("DeclinedBy", fields: [declinedById], references: [id])
+
   @@unique([archiveId, signatoryId])
   @@index([archiveId])
   @@index([signatoryId])
 }
 
 model ArchiveSignature {
-  id                String   @id @default(cuid())
+  id                String    @id @default(cuid())
   archiveId         String
-  archive           Archive  @relation(fields: [archiveId], references: [id], onDelete: Cascade)
+  archive           Archive   @relation(fields: [archiveId], references: [id], onDelete: Cascade)
   signatoryId       String
   signatory         Signatory @relation(fields: [signatoryId], references: [id])
   signatoryName     String
   signatoryPosition String
   signatoryUnit     String?
-  token             String   @unique
+  token             String    @unique
   hmac              String
   signedById        String
-  signedBy          User     @relation("SignedBy", fields: [signedById], references: [id])
-  signedAt          DateTime @default(now())
+  signedBy          User      @relation("SignedBy", fields: [signedById], references: [id])
+  signedAt          DateTime  @default(now())
   revokedAt         DateTime?
   revokedReason     String?
   revokedById       String?
-  revokedBy         User?    @relation("RevokedBy", fields: [revokedById], references: [id])
+  revokedBy         User?     @relation("RevokedBy", fields: [revokedById], references: [id])
+
+  // Stage 2: how the signature was made ("PIN_OTP" = the official
+  // approved it; null = legacy proxy signature) and the PDF it covers.
+  method         String?
+  documentSha256 String?
 
   @@index([archiveId])
   @@index([archiveId, revokedAt])
@@ -140,4 +179,45 @@ model AuditLog {
 
   @@index([entityType, entityId])
   @@index([createdAt])
+}
+
+// Stage 2: the PDF the officials read and sign. Kept in Postgres so the
+// signed bytes can always be re-checked against documentSha256.
+model ArchiveDocument {
+  archiveId    String   @id
+  archive      Archive  @relation(fields: [archiveId], references: [id], onDelete: Cascade)
+  bytes        Bytes
+  sha256       String
+  fileName     String
+  size         Int
+  uploadedById String
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+  uploadedAt   DateTime @default(now())
+}
+
+enum OtpPurpose {
+  SET_PIN
+  SIGN
+}
+
+// Stage 2: one-time codes sent to the official's Telegram. Only a hash of
+// the code is stored; a challenge is single use and bound to its purpose,
+// official, archive and (for SIGN) the PDF fingerprint.
+model OtpChallenge {
+  id             String     @id @default(cuid())
+  purpose        OtpPurpose
+  signatoryId    String
+  signatory      Signatory  @relation(fields: [signatoryId], references: [id])
+  userId         String
+  user           User       @relation(fields: [userId], references: [id])
+  archiveId      String?
+  archive        Archive?   @relation(fields: [archiveId], references: [id], onDelete: Cascade)
+  documentSha256 String?
+  codeHash       String
+  attempts       Int        @default(0)
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime   @default(now())
+
+  @@index([signatoryId, purpose])
 }

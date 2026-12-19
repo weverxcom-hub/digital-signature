@@ -34,6 +34,14 @@ const DEFS = {
   profileLogo: { prefix: "rl:profile:logo", requests: 20, windowSec: 60 },
   // Public verify endpoint — generous, but bounded against scraping.
   verifyApi: { prefix: "rl:verify:api", requests: 120, windowSec: 60 },
+  // Stage 2 (official signing). The PIN lock in the DB is the real guard;
+  // these only blunt floods.
+  officialPin: { prefix: "rl:official:pin", requests: 10, windowSec: 60 },
+  officialOtpSend: { prefix: "rl:official:otp", requests: 5, windowSec: 600 },
+  officialAction: { prefix: "rl:official:action", requests: 30, windowSec: 60 },
+  activateAccount: { prefix: "rl:activate", requests: 10, windowSec: 600 },
+  telegramWebhook: { prefix: "rl:tg:webhook", requests: 120, windowSec: 60 },
+  documentUpload: { prefix: "rl:doc:upload", requests: 20, windowSec: 60 },
 } satisfies Record<string, LimiterDef>;
 
 export type LimiterName = keyof typeof DEFS;

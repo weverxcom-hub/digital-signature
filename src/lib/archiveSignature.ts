@@ -48,7 +48,8 @@ export function pickPrimarySignature<T extends SigLike>(
  */
 export function deriveArchiveStatus(
   signatures: SigLike[],
-  requiredSignatoryIds: string[] = []
+  requiredSignatoryIds: string[] = [],
+  declinedSignatoryIds: string[] = []
 ): ArchiveStatus {
   const activeSignatoryIds = new Set(
     signatures
@@ -66,6 +67,13 @@ export function deriveArchiveStatus(
     activeSignatoryIds.has(id)
   );
   if (allRequiredActive) return "FULLY_SIGNED";
+
+  // A required official who declined (and has not signed since) blocks the
+  // archive until the admin uploads a corrected PDF, which clears declines.
+  const declined = new Set(declinedSignatoryIds);
+  if (requiredSignatoryIds.some((id) => declined.has(id) && !activeSignatoryIds.has(id))) {
+    return "DECLINED";
+  }
 
   // No active signatures left at all? Distinguish "REVOKED across the
   // board" from "still in progress".

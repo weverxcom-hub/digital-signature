@@ -13,7 +13,19 @@ export type AuditAction =
   | "PROFILE_UPDATE"
   | "PROFILE_LOGO_UPLOAD"
   | "PROFILE_LOGO_REMOVE"
-  | "USER_CREATE";
+  | "USER_CREATE"
+  | "OFFICIAL_ACCOUNT_LINK"
+  | "OFFICIAL_ACTIVATE"
+  | "TELEGRAM_LINK"
+  | "TELEGRAM_UNLINK"
+  | "PIN_SET"
+  | "PIN_RESET"
+  | "PIN_FAIL"
+  | "PIN_LOCK"
+  | "OTP_SENT"
+  | "OTP_FAIL"
+  | "SIGN_DECLINE"
+  | "DOCUMENT_UPLOAD";
 
 export async function logAudit(params: {
   action: AuditAction;

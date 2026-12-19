@@ -13,6 +13,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/Card";
+import { OfficialAccountPanel, type OfficialAccount } from "./OfficialAccountPanel";
 
 type Signatory = {
   id: string;
@@ -21,6 +22,7 @@ type Signatory = {
   unit: string | null;
   nip: string | null;
   active: boolean;
+  account?: OfficialAccount;
 };
 
 const emptyForm = {
@@ -32,7 +34,13 @@ const emptyForm = {
   active: true,
 };
 
-export function SignatoriesClient({ initial }: { initial: Signatory[] }) {
+export function SignatoriesClient({
+  initial,
+  isSuperAdmin = false,
+}: {
+  initial: Signatory[];
+  isSuperAdmin?: boolean;
+}) {
   const router = useRouter();
   const [list, setList] = useState<Signatory[]>(initial);
   const [editing, setEditing] = useState<typeof emptyForm | null>(null);
@@ -81,7 +89,7 @@ export function SignatoriesClient({ initial }: { initial: Signatory[] }) {
     setEditing(null);
     setList((prev) =>
       isUpdate
-        ? prev.map((s) => (s.id === data.id ? data : s))
+        ? prev.map((s) => (s.id === data.id ? { ...data, account: s.account } : s))
         : [data, ...prev]
     );
     router.refresh();
@@ -230,6 +238,11 @@ export function SignatoriesClient({ initial }: { initial: Signatory[] }) {
                           .join(" · ")}
                       </p>
                     )}
+                    <OfficialAccountPanel
+                      signatoryId={s.id}
+                      account={s.account}
+                      isSuperAdmin={isSuperAdmin}
+                    />
                   </div>
                   <div className="flex shrink-0 gap-2">
                     <Button variant="outline" size="sm" onClick={() => openEdit(s)}>

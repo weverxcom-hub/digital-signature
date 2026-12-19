@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { SAFE_SIGNATORY_SELECT } from "@/lib/signatorySelect";
 import { getServerSession } from "next-auth";
 import { z } from "zod";
 import { authOptions, isAdmin } from "@/lib/auth";
@@ -19,7 +20,14 @@ export async function GET(_req: Request, props: { params: Promise<{ id: string }
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const signatory = await prisma.signatory.findUnique({ where: { id: params.id } });
+  // Officials (SIGNER) only reach their own queue via /api/pejabat/*.
+  if (!isAdmin(session.user.role)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  const signatory = await prisma.signatory.findUnique({
+    where: { id: params.id },
+    select: SAFE_SIGNATORY_SELECT,
+  });
   if (!signatory || signatory.deletedAt) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -45,6 +53,7 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
   const updated = await prisma.signatory.update({
+    select: SAFE_SIGNATORY_SELECT,
     where: { id: params.id },
     data: {
       ...(parsed.data.name !== undefined && { name: parsed.data.name }),

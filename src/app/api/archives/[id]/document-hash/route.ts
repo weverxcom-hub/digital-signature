@@ -17,6 +17,18 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
   if (!session?.user || !isAdmin(session.user.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+  // Once the PDF itself is stored, its fingerprint comes from the stored
+  // bytes; a hand-typed hash could point the officials at another file.
+  const storedDoc = await prisma.archiveDocument.findUnique({
+    where: { archiveId: params.id },
+    select: { archiveId: true },
+  });
+  if (storedDoc) {
+    return NextResponse.json(
+      { error: "Arsip ini sudah punya PDF tersimpan; sidiknya diambil dari PDF itu." },
+      { status: 409 }
+    );
+  }
   const body = await req.json().catch(() => null);
   const parsed = bindSchema.safeParse(body);
   if (!parsed.success) {

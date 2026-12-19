@@ -15,7 +15,9 @@ export default async function DashboardLayout({
   if (!session?.user) redirect("/login");
   const profile = await getOrCreateOrganizationProfile();
 
-  const nav = [
+  const nav = session.user.role === "SIGNER" ? [
+    { href: "/dashboard/pejabat", label: "Tanda tangan saya" },
+  ] : [
     { href: "/dashboard", label: "Overview" },
     { href: "/dashboard/archives", label: "Archives" },
     { href: "/dashboard/signatories", label: "Signatories" },
