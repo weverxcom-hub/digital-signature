@@ -10,11 +10,12 @@ export const dynamic = "force-dynamic";
 
 type VerifyStatus = "valid" | "revoked" | "tampered" | "not_found";
 
-export default async function VerifyPage({
-  params,
-}: {
-  params: { token: string };
-}) {
+export default async function VerifyPage(
+  props: {
+    params: Promise<{ token: string }>;
+  }
+) {
+  const params = await props.params;
   const [sig, profile] = await Promise.all([
     prisma.archiveSignature.findUnique({
       where: { token: params.token },

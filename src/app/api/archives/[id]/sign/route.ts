@@ -8,15 +8,28 @@ import { logAudit } from "@/lib/audit";
 import { computeSignatureHmac, generateSignatureToken } from "@/lib/signature";
 import { deriveArchiveStatus } from "@/lib/archiveSignature";
 import { rateLimitByUser } from "@/lib/rateLimit";
+import {
+  PROXY_SIGNING_DISABLED_MESSAGE,
+  proxySigningEnabled,
+} from "@/lib/signingPolicy";
 
 const signSchema = z.object({
   signatoryId: z.string().min(1),
 });
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const session = await getServerSession(authOptions);
   if (!session?.user || !isAdmin(session.user.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  // An admin pressing "Sign" for an official is not that official's
+  // signature. Refuse it unless explicitly re-enabled for local testing.
+  if (!proxySigningEnabled()) {
+    return NextResponse.json(
+      { error: PROXY_SIGNING_DISABLED_MESSAGE },
+      { status: 403 }
+    );
   }
   const rl = await rateLimitByUser(req, "archiveSign", session.user.id);
   if (rl) return rl;

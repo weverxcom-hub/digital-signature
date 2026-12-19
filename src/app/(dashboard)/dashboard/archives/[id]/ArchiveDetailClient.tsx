@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/LogoMark";
 import { Button } from "@/components/ui/Button";
+import { PROXY_SIGNING_DISABLED_MESSAGE } from "@/lib/signingPolicy";
 import { Input, Label, Textarea } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import {
@@ -70,11 +71,13 @@ export function ArchiveDetailClient({
   archive,
   signatories,
   verifyUrl,
+  canProxySign,
   profile,
 }: {
   archive: Archive;
   signatories: Signatory[];
   verifyUrl: string | null;
+  canProxySign: boolean;
   profile: Profile;
 }) {
   const router = useRouter();
@@ -563,13 +566,15 @@ export function ArchiveDetailClient({
                         ) : (
                           <div className="flex items-center gap-2">
                             <Badge variant="warning">pending</Badge>
-                            <Button
-                              size="sm"
-                              onClick={() => signAs(r.signatoryId)}
-                              disabled={busy}
-                            >
-                              {busy ? "Signing…" : "Sign as this signer"}
-                            </Button>
+                            {canProxySign && (
+                              <Button
+                                size="sm"
+                                onClick={() => signAs(r.signatoryId)}
+                                disabled={busy}
+                              >
+                                {busy ? "Signing…" : "Sign as this signer"}
+                              </Button>
+                            )}
                           </div>
                         )}
                       </li>
@@ -668,7 +673,11 @@ export function ArchiveDetailClient({
                 </ul>
               )}
 
-              {signatories.length === 0 ? (
+              {!canProxySign ? (
+                <p className="rounded border border-dashed border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+                  {PROXY_SIGNING_DISABLED_MESSAGE}
+                </p>
+              ) : signatories.length === 0 ? (
                 <p className="text-sm text-amber-700">
                   No active signatory available. Add one in the Signatories
                   page first.

@@ -4,14 +4,16 @@ import { getOrCreateOrganizationProfile } from "@/lib/profile";
 import { buildVerifyUrl } from "@/lib/signature";
 import { pickPrimarySignature } from "@/lib/archiveSignature";
 import { ArchiveDetailClient } from "./ArchiveDetailClient";
+import { proxySigningEnabled } from "@/lib/signingPolicy";
 
 export const dynamic = "force-dynamic";
 
-export default async function ArchiveDetailPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default async function ArchiveDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = await props.params;
   const [archive, signatories, profile] = await Promise.all([
     prisma.archive.findUnique({
       where: { id: params.id },
@@ -46,6 +48,7 @@ export default async function ArchiveDetailPage({
       archive={JSON.parse(JSON.stringify(archive))}
       signatories={signatories}
       verifyUrl={verifyUrl}
+      canProxySign={proxySigningEnabled()}
       profile={{
         name: profile.name,
         shortName: profile.shortName,

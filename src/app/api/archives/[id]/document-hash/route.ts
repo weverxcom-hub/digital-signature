@@ -11,7 +11,8 @@ const bindSchema = z.object({
   sha256: z.string().regex(/^[a-f0-9]{64}$/, "Expected lowercase SHA-256 hex"),
 });
 
-export async function PUT(req: Request, { params }: { params: { id: string } }) {
+export async function PUT(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const session = await getServerSession(authOptions);
   if (!session?.user || !isAdmin(session.user.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
